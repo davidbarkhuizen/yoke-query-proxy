@@ -1,4 +1,6 @@
 aiofiles
 dacite
+lxml
+markdownify
 playwright
 pydantic

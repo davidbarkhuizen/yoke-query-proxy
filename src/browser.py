@@ -47,6 +47,13 @@ async def query(page: Page, query: str) -> str:
     return "xxx"
 
 
+async def intercept_and_abort_non_critical_asset_requests(route):
+    if route.request.resource_type in ["image"]:
+        await route.abort()
+    else:
+        await route.continue_()
+
+
 # launch browser
 # loop, wait for search query on query q
 # execute query, parse result, put search rsp on q
@@ -57,6 +64,9 @@ async def browser_loop(query_rq_q: multiprocessing.Queue, query_rsp_q: multiproc
         browser: Browser = await p.chromium.launch(headless=False)
         browser_context: BrowserContext = await browser.new_context(color_scheme="dark")
         page: Page = await browser_context.new_page()
+
+        await page.route("**/*", intercept_and_abort_non_critical_asset_requests)
+        await page.route("**/*.svg", lambda route: route.abort())
 
         while True:
             query_rq: QueryRequest | None = None

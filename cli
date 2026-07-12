@@ -1,0 +1,81 @@
+#! /env/bin/bash
+
+option="$1"
+shift 1
+
+os_packages () {
+    echo ""
+}
+
+venv () {
+
+    python -m venv .venv
+
+    source .venv/bin/activate
+
+    python -m pip install --upgrade pip
+    python -m pip install -r requirements.txt -r requirements.dev.txt
+
+    playwright install
+
+    deactivate
+}
+
+test (){
+
+    source .venv/bin/activate
+    cd src
+    python -m pytest -v
+    cd ..
+    deactivate
+}
+
+
+serve () {
+
+    source .venv/bin/activate
+    python src/entrypoint.py
+    deactivate
+}
+
+
+usage () {
+    echo "-----------------------------------------------"
+    echo "query-wiki"
+    echo "-----------------------------------------------"
+    echo "usage:"
+    echo
+    echo ". cli [ venv | test | serve ]"
+}
+
+
+case "$option" in
+
+
+    venv)
+        os_packages
+        venv
+    ;;
+
+    index)
+        index
+    ;;
+
+
+    help)
+        usage
+    ;;
+
+    test)
+        test
+    ;;
+
+    serve)
+        serve
+    ;;
+
+    *)
+        usage
+    ;;
+
+esac

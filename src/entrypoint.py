@@ -1,0 +1,43 @@
+import multiprocessing
+import queue
+from multiprocessing import Queue
+from time import sleep
+
+from browser import browser_task
+from config import QueryProxyConfig, configure_from_json_file
+from model import QueryRequest, QueryResponse
+
+
+def run_loop():
+
+    query_rq_q = Queue()
+    query_rsp_q = Queue()
+
+    browser_process = multiprocessing.Process(
+        target=browser_task,
+        args=(
+            query_rq_q,
+            query_rsp_q,
+        ),
+    )
+    browser_process.start()
+
+    query: str = ""
+    while (query := input()) != "exit":
+        query_rq_q.put(QueryRequest(text=query).model_dump_json())
+
+        while True:
+            try:
+                query_rsp: QueryResponse = query_rsp_q.get_nowait()
+                print(query_rsp.text)
+            except queue.Empty:
+                sleep(0.1)
+                continue
+
+    query_rq_q.put(None)
+    browser_process.join()
+
+
+if __name__ == "__main__":
+    config: QueryProxyConfig = configure_from_json_file()
+    run_loop()

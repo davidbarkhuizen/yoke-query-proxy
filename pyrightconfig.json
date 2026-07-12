@@ -1,0 +1,8 @@
+{
+  "executionEnvironments": [
+    {
+      "root": "src",
+    },
+  ],
+  "ignore": ["**/__pycache__", "user/specifications/**/files"],
+}

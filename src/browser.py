@@ -45,13 +45,13 @@ async def query(page: Page, query: str) -> str:
 
     html_str: str = await answered_content.inner_html()
 
-    with open("rsp.html", "tw") as markdown_file:
-        markdown_file.write(html_str)
+    # with open("rsp.html", "tw") as markdown_file:
+    #     markdown_file.write(html_str)
 
     markdown_str: str = await extract_brave_ai_response_from_html(html_str)
 
-    with open("rsp.md", "tw") as markdown_file:
-        markdown_file.write(markdown_str)
+    # with open("rsp.md", "tw") as markdown_file:
+    #     markdown_file.write(markdown_str)
 
     return markdown_str
 

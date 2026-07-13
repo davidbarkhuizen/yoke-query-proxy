@@ -84,8 +84,8 @@ async def browser_loop(query_rq_q: multiprocessing.Queue, query_rsp_q: multiproc
                 if query_rq_str is None:
                     break
                 query_rq = QueryRequest.model_validate_json(query_rq_str)
-                rsp_text: str = await query(page, query_rq.text)
-                query_rsp_q.put(QueryResponse(uuid=query_rq.uuid, markdown_text=rsp_text))
+                rsp_text: str = await query(page, query_rq.query)
+                query_rsp_q.put(QueryResponse(uuid=query_rq.uuid, markdown=rsp_text))
             except queue.Empty:
                 time.sleep(0.1)
                 continue
@@ -93,5 +93,5 @@ async def browser_loop(query_rq_q: multiprocessing.Queue, query_rsp_q: multiproc
         await browser.close()
 
 
-def browser_task(command_q: multiprocessing.Queue, response_q: multiprocessing.Queue):
-    asyncio.run(browser_loop(command_q, response_q))
+def browser_task(query_rq_q: multiprocessing.Queue, query_rsp_q: multiprocessing.Queue):
+    asyncio.run(browser_loop(query_rq_q, query_rsp_q))

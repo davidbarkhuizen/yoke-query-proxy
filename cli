@@ -38,6 +38,14 @@ serve () {
     deactivate
 }
 
+poke () {
+
+    source .venv/bin/activate
+    python src/poke_server.py
+    deactivate
+}
+
+
 
 usage () {
     echo "-----------------------------------------------"
@@ -45,7 +53,7 @@ usage () {
     echo "-----------------------------------------------"
     echo "usage:"
     echo
-    echo ". cli [ venv | test | serve ]"
+    echo ". cli [ venv | test | serve | poke ]"
 }
 
 
@@ -57,17 +65,16 @@ case "$option" in
         venv
     ;;
 
-    index)
-        index
-    ;;
-
-
     help)
         usage
     ;;
 
     test)
         test
+    ;;
+
+    poke)
+        poke
     ;;
 
     serve)

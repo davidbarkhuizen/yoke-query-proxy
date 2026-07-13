@@ -15,9 +15,16 @@ class LogConfig:
 
 
 @dataclass
+class ServerConfig:
+    port: int = field(default_factory=lambda: 8081)
+    host: str = field(default_factory=lambda: "0.0.0.0")
+
+
+@dataclass
 class QueryProxyConfig:
     data_folder_path: str = field(default_factory=lambda: "data")
     log: LogConfig = field(default_factory=lambda: LogConfig())
+    server: ServerConfig = field(default_factory=lambda: ServerConfig())
 
 
 def load_config_from_json_file(json_file_path: str) -> QueryProxyConfig:

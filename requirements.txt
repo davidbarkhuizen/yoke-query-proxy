@@ -1,7 +1,10 @@
 aiofiles
 dacite
+fastapi
 lxml
 markdownify
 playwright
 pydantic
+requests
 rich
+uvicorn

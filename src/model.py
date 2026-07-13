@@ -1,13 +1,13 @@
-import uuid
-
 from pydantic import BaseModel
+
+VERSION = "0.0.1"
 
 
 class QueryRequest(BaseModel):
-    text: str
-    uuid: str = str(uuid.uuid4())
+    uuid: str
+    query: str
 
 
 class QueryResponse(BaseModel):
     uuid: str
-    markdown_text: str
+    markdown: str

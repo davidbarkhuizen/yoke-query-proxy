@@ -3,12 +3,20 @@ import queue
 from multiprocessing import Queue
 from time import sleep
 
+from rich.console import Console
+from rich.markdown import Markdown
+
 from browser import browser_task
 from config import QueryProxyConfig, configure_from_json_file
 from model import QueryRequest, QueryResponse
 
 
 def run_loop():
+
+    console = Console()
+
+    def display_text_as_markdown(text: str):
+        console.print(Markdown(text))
 
     query_rq_q = Queue()
     query_rsp_q = Queue()
@@ -23,13 +31,16 @@ def run_loop():
     browser_process.start()
 
     query: str = ""
-    while (query := input()) != "exit":
+    while (query := input("query > ")) != "exit":
         query_rq_q.put(QueryRequest(text=query).model_dump_json())
 
         while True:
             try:
                 query_rsp: QueryResponse = query_rsp_q.get_nowait()
-                print(query_rsp.text)
+                print()
+                display_text_as_markdown(query_rsp.markdown_text)
+                print()
+                break
             except queue.Empty:
                 sleep(0.1)
                 continue

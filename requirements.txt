@@ -4,3 +4,4 @@ lxml
 markdownify
 playwright
 pydantic
+rich

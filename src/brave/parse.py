@@ -2,7 +2,9 @@ from lxml import html
 from markdownify import markdownify as md
 
 
-async def parse_brave_ai_html(html_str: str) -> str:
+async def extract_brave_ai_response_from_html(html_str: str) -> str:
+
+    markdown: str = ""
 
     parser = html.HTMLParser(remove_comments=True)
     tree = html.fromstring(html_str, parser=parser)
@@ -23,9 +25,8 @@ async def parse_brave_ai_html(html_str: str) -> str:
                 parent.remove(span)
 
         message_html: str = html.tostring(message_node, encoding="unicode")
+        message_markdown = md(message_html, heading_style="atx")
 
-        markdown_text = md(message_html, heading_style="ATX")
-        print(markdown_text)
+        markdown += message_markdown
 
-    markdown: str = ""
     return markdown

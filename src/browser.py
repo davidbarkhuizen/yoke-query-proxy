@@ -1,11 +1,11 @@
 import asyncio
 import multiprocessing
 import queue
-import subprocess
 from time import sleep
 
 from playwright.async_api import Browser, BrowserContext, Page, async_playwright
 
+from brave.parse import extract_brave_ai_response_from_html
 from model import QueryRequest, QueryResponse
 
 ROOT_URL: str = "https://brave.ai"
@@ -41,14 +41,19 @@ async def query(page: Page, query: str) -> str:
 
     html_str: str = await answered_content.inner_html()
 
-    with open("raw.html", "tw") as html_text_file:
-        html_text_file.write(html_str)
+    with open("rsp.html", "tw") as markdown_file:
+        markdown_file.write(html_str)
 
-    return "xxx"
+    markdown_str: str = await extract_brave_ai_response_from_html(html_str)
+
+    with open("rsp.md", "tw") as markdown_file:
+        markdown_file.write(markdown_str)
+
+    return markdown_str
 
 
-async def intercept_and_abort_non_critical_asset_requests(route):
-    if route.request.resource_type in ["image"]:
+async def intercept_and_abort_image_requests(route):
+    if route.request.resource_type == "image":
         await route.abort()
     else:
         await route.continue_()
@@ -65,8 +70,8 @@ async def browser_loop(query_rq_q: multiprocessing.Queue, query_rsp_q: multiproc
         browser_context: BrowserContext = await browser.new_context(color_scheme="dark")
         page: Page = await browser_context.new_page()
 
-        await page.route("**/*", intercept_and_abort_non_critical_asset_requests)
-        await page.route("**/*.svg", lambda route: route.abort())
+        await page.route("**/*", intercept_and_abort_image_requests)
+        await page.route("**/*.svg", lambda svg_route: svg_route.abort())
 
         while True:
             query_rq: QueryRequest | None = None
@@ -76,7 +81,7 @@ async def browser_loop(query_rq_q: multiprocessing.Queue, query_rsp_q: multiproc
                     break
                 query_rq = QueryRequest.model_validate_json(query_rq_str)
                 rsp_text: str = await query(page, query_rq.text)
-                query_rsp_q.put(QueryResponse(uuid=query_rq.uuid, text=rsp_text))
+                query_rsp_q.put(QueryResponse(uuid=query_rq.uuid, markdown_text=rsp_text))
             except queue.Empty:
                 sleep(0.1)
                 continue

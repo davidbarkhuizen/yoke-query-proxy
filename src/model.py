@@ -10,4 +10,4 @@ class QueryRequest(BaseModel):
 
 class QueryResponse(BaseModel):
     uuid: str
-    text: str
+    markdown_text: str

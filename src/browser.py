@@ -1,7 +1,8 @@
 import asyncio
+import math
 import multiprocessing
 import queue
-from time import sleep
+import time
 
 from playwright.async_api import Browser, BrowserContext, Page, async_playwright
 
@@ -22,10 +23,12 @@ async def query(page: Page, query: str) -> str:
     button = query_textarea = page.locator("." + "tap-input-primary-button")
     await button.click()
 
-    # <div class="answering-label desktop-default-regular t-tertiary line-clamp-1 svelte-dayxn">Finished</div>
+    print("asking...")
+
     answered: bool = False
+    start_time = time.time()
     while not answered:
-        sleep(1)
+        time.sleep(1)
         answering_label = page.locator("." + "answering-label")
         answering_label_count: int = await answering_label.count()
         if answering_label_count > 1:  # searching & answering
@@ -33,9 +36,10 @@ async def query(page: Page, query: str) -> str:
         inner_text = await answering_label.inner_text()
         if inner_text.strip().lower() == "finished":
             answered = True
-        else:
-            print("answer not yet complete...")
-    print("answered")
+    end_time = time.time()
+    duration_s: float = end_time - start_time
+
+    print(f"answered in {duration_s} seconds")
 
     answered_content = page.locator("." + "ask-center-content")
 
@@ -83,7 +87,7 @@ async def browser_loop(query_rq_q: multiprocessing.Queue, query_rsp_q: multiproc
                 rsp_text: str = await query(page, query_rq.text)
                 query_rsp_q.put(QueryResponse(uuid=query_rq.uuid, markdown_text=rsp_text))
             except queue.Empty:
-                sleep(0.1)
+                time.sleep(0.1)
                 continue
 
         await browser.close()

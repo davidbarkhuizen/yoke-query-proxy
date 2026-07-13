@@ -4,7 +4,7 @@ from markdownify import markdownify as md
 
 async def extract_brave_ai_response_from_html(html_str: str) -> str:
 
-    markdown: str = ""
+    markdown_sections: list[str] = list()
 
     parser = html.HTMLParser(remove_comments=True)
     tree = html.fromstring(html_str, parser=parser)
@@ -27,6 +27,6 @@ async def extract_brave_ai_response_from_html(html_str: str) -> str:
         message_html: str = html.tostring(message_node, encoding="unicode")
         message_markdown = md(message_html, heading_style="atx")
 
-        markdown += message_markdown
+        markdown_sections.append(message_markdown)
 
-    return markdown
+    return "\n\n".join(markdown_sections)

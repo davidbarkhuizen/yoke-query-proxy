@@ -31,7 +31,7 @@ def run_loop():
     browser_process.start()
 
     query: str = ""
-    while (query := input("query > ")) != "exit":
+    while (query := input("query external LLM > ")) != "exit":
         query_rq_q.put(QueryRequest(text=query).model_dump_json())
 
         while True:

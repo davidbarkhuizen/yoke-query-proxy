@@ -1,13 +1,15 @@
 import uuid
 
 import requests
+from rich.console import Console
+from rich.markdown import Markdown
 
 from config import QueryProxyConfig, configure_from_json_file
 from model import QueryRequest, QueryResponse
 
 if __name__ == "__main__":
     config: QueryProxyConfig = configure_from_json_file()
-    query: str = "what is the colour purple ?"
+    query: str = input("query external LLM > ")
 
     rq: QueryRequest = QueryRequest(uuid=str(uuid.uuid4()), query=query)
 
@@ -16,4 +18,10 @@ if __name__ == "__main__":
     response.raise_for_status()
 
     query_rsp: QueryResponse = QueryResponse.model_validate(response.json())
-    print(query_rsp)
+
+    console = Console()
+
+    def display_text_as_markdown(text: str):
+        console.print(Markdown(text))
+
+    display_text_as_markdown(query_rsp.markdown)

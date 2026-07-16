@@ -39,13 +39,20 @@ async def query_external_llm(page: Page, query: str) -> str:
         start_time = time.time()
         while not answered:
             time.sleep(1)
+
             reasoning_label = page.locator("." + "reasoning-label")
+            try:
+                _ = await reasoning_label.is_visible(timeout=1000)
+            except:
+                continue
+
             reasoning_label_count: int = await reasoning_label.count()
             if reasoning_label_count > 1:  # searching & answering
                 continue
-            inner_text = await reasoning_label.inner_text()
-            if inner_text.strip().lower() in ["finished", "answered"]:
+            reasoning_label_inner_text = await reasoning_label.inner_text()
+            if reasoning_label_inner_text.strip().lower() in ["finished", "answered"]:
                 answered = True
+
         end_time = time.time()
         duration_s: float = end_time - start_time
 

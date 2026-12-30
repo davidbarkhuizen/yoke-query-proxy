@@ -21,6 +21,10 @@ from model import (
 
 ROOT_URL: str = "https://brave.ai"
 
+# how long a page may take to close, after which the response goes out anyway.
+# together with the time for a request, it is less than the server waits
+CLOSE_TIMEOUT_S: float = 5
+
 
 # the page is busy until the whole answer is there. the label above the answer
 # does not help, as it becomes a summary such as "Identified the number as 56"
@@ -98,18 +102,35 @@ async def execute_browser_action(
             raise TypeError(f"no request for {rq.action.value}")
 
 
+async def close_page(page: Page) -> None:
+    try:
+        async with asyncio.timeout(CLOSE_TIMEOUT_S):
+            await page.close()
+    except Exception:
+        # the answer matters more
+        traceback.print_exc()
+
+
 # always gives a response, as the server waits for one
 #
-async def handle_browser_action_request(page: Page, rq: BrowserActionRequest) -> BrowserActionResponse:
+# each request has a page of its own, which is closed whatever happens. the page
+# of brave.ai goes on working after an answer, and takes more and more memory
+#
+async def handle_browser_action_request(context: BrowserContext, rq: BrowserActionRequest) -> BrowserActionResponse:
 
+    page: Page | None = None
     try:
         async with asyncio.timeout(BROWSER_ACTION_TIMEOUT_S):
+            page = await context.new_page()
             return BrowserActionResponse(uuid=rq.uuid, response=await execute_browser_action(page, rq))
     except TimeoutError:
         error = f"no answer within {BROWSER_ACTION_TIMEOUT_S} seconds"
     except Exception as e:
         traceback.print_exc()
         error = str(e) or type(e).__name__
+    finally:
+        if page is not None:
+            await close_page(page)
 
     return BrowserActionResponse(uuid=rq.uuid, error=error)
 
@@ -123,10 +144,9 @@ async def browser_loop(browser_action_rq_q: multiprocessing.Queue, browser_actio
     async with async_playwright() as p:
         browser: Browser = await p.chromium.launch(headless=False)
         browser_context: BrowserContext = await browser.new_context(color_scheme="dark")
-        page: Page = await browser_context.new_page()
 
-        await page.route("**/*", intercept_and_abort_image_requests)
-        await page.route("**/*.svg", lambda svg_route: svg_route.abort())
+        await browser_context.route("**/*", intercept_and_abort_image_requests)
+        await browser_context.route("**/*.svg", lambda svg_route: svg_route.abort())
 
         while True:
             try:
@@ -138,7 +158,7 @@ async def browser_loop(browser_action_rq_q: multiprocessing.Queue, browser_actio
             if browser_action_rq.action == BrowserAction.TERMINATE:
                 break
 
-            browser_action_rsp_q.put(await handle_browser_action_request(page, browser_action_rq))
+            browser_action_rsp_q.put(await handle_browser_action_request(browser_context, browser_action_rq))
 
         await browser.close()
 

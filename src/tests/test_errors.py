@@ -36,28 +36,79 @@ def query_request() -> BrowserActionRequest:
     )
 
 
-class FailingPage:
+class FakePage:
+    def __init__(self):
+        self.closed = 0
+
+    async def close(self):
+        self.closed += 1
+
+
+class FailingPage(FakePage):
     async def goto(self, url: str):
         raise RuntimeError("no connection")
 
 
-class HangingPage:
+class HangingPage(FakePage):
     async def goto(self, url: str):
         await asyncio.sleep(60)
 
 
+class FakeContext:
+    """a browser that has only this page"""
+
+    def __init__(self, page: FakePage):
+        self.page = page
+
+    async def new_page(self) -> FakePage:
+        return self.page
+
+
 @pytest.mark.asyncio
 async def test_a_failed_query_is_an_error_and_not_an_answer():
-    rsp = await browser.handle_browser_action_request(FailingPage(), query_request())
+    page = FailingPage()
+    rsp = await browser.handle_browser_action_request(FakeContext(page), query_request())
     assert (rsp.uuid, rsp.response, rsp.error) == ("inner", None, "no connection")
+    assert page.closed == 1
 
 
 @pytest.mark.asyncio
 async def test_a_query_that_hangs_is_given_up(monkeypatch):
     monkeypatch.setattr(browser, "BROWSER_ACTION_TIMEOUT_S", 0.05)
-    rsp = await browser.handle_browser_action_request(HangingPage(), query_request())
+    page = HangingPage()
+    rsp = await browser.handle_browser_action_request(FakeContext(page), query_request())
     assert rsp.response is None
     assert rsp.error == "no answer within 0.05 seconds"
+    assert page.closed == 1
+
+
+@pytest.mark.asyncio
+async def test_the_page_is_closed_after_an_answer(monkeypatch):
+    page = FakePage()
+
+    async def answer(asked: FakePage, query: str) -> str:
+        assert (asked, asked.closed, query) == (page, 0, "why?")
+        return "because"
+
+    monkeypatch.setattr(browser, "query_external_llm", answer)
+    rsp = await browser.handle_browser_action_request(FakeContext(page), query_request())
+    assert rsp.response == QueryExternalLLMResponse(uuid="outer", answer="because")
+    assert page.closed == 1
+
+
+@pytest.mark.asyncio
+async def test_an_answer_is_kept_if_its_page_does_not_close(monkeypatch):
+    class StuckPage(FakePage):
+        async def close(self):
+            await asyncio.sleep(60)
+
+    async def answer(page: FakePage, query: str) -> str:
+        return "because"
+
+    monkeypatch.setattr(browser, "query_external_llm", answer)
+    monkeypatch.setattr(browser, "CLOSE_TIMEOUT_S", 0.05)
+    rsp = await browser.handle_browser_action_request(FakeContext(StuckPage()), query_request())
+    assert rsp.response == QueryExternalLLMResponse(uuid="outer", answer="because")
 
 
 @pytest.fixture

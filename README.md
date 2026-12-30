@@ -34,7 +34,7 @@ In the project folder:
 PLAYWRIGHT_BROWSERS_PATH=0 .venv/bin/python src/entrypoint.py
 ```
 
-A Chromium window opens. Leave it and the terminal open: the server uses both. It is ready when `Uvicorn running on http://127.0.0.1:8081` appears.
+Leave the terminal open. A Chromium window opens for each question, and closes after the answer: do not close it yourself. It is ready when `Uvicorn running on http://127.0.0.1:8081` appears.
 
 To stop it, type `exit` and press Enter. If a question is being answered, it stops after that, which can take up to 2 minutes.
 
@@ -70,7 +70,7 @@ What to expect:
 
 - An answer usually takes 9 to 16 seconds.
 - Questions are answered one at a time. Others wait, and that counts towards their time limit.
-- Each question stands alone: earlier ones are not known.
+- Each question stands alone: earlier ones are not known. It has a page of its own, as one that stays open takes more and more memory.
 - If you stop waiting, the question is still asked, and later ones wait for it.
 - Tables can get an empty header row, code blocks lose the name of their language, and HTML tags in an answer can be lost.
 
@@ -96,6 +96,6 @@ What to expect:
 |---|---|
 | `Executable doesn't exist` at the start | Set `PLAYWRIGHT_BROWSERS_PATH=0`, or install Chromium as above |
 | `address already in use` | Another copy is running. This one has no server but does not end by itself: type `exit`, then stop the other, or choose another port |
-| 502 with `browser has been closed` | The Chromium window was closed or crashed. Stop the server and start it again |
+| 502 with `browser has been closed` | Chromium was closed or crashed. If the next question fails too, stop the server and start it again |
 | 502 with `something went wrong there` | brave.ai itself failed. Ask again later |
 | 502 with `no answer within 120 seconds` for every question | The page of brave.ai has probably changed. See `wait_for_answer` in `src/browser.py` |

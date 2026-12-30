@@ -1,16 +1,17 @@
+import asyncio
 import multiprocessing
 import queue
 from datetime import datetime
-from time import sleep
 from typing import cast
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 from common.id import new_uuid
 from config import QueryProxyConfig
 from model import (
+    BROWSER_ACTION_TIMEOUT_S,
     VERSION,
     BrowserAction,
     BrowserActionRequest,
@@ -18,34 +19,26 @@ from model import (
     QueryExternalLLMRequest,
     QueryExternalLLMResponse,
     SearchInternetRequest,
-    SearchInternetResponse,
 )
 
-BROWSER_ACTION_RESPONSE_BUFFER: dict[str, BrowserActionResponse] = {}
+# longer than the browser takes to give up, so that its own error arrives
+RESPONSE_TIMEOUT_S: float = BROWSER_ACTION_TIMEOUT_S + 10
+
+# requests that are waiting for the browser, by uuid
+WAITING: dict[str, asyncio.Future[BrowserActionResponse]] = {}
 
 
-async def return_matching_browser_response_from_buffer(uuid) -> BrowserActionResponse | None:
-    global BROWSER_ACTION_RESPONSE_BUFFER
-
-    existing_match = BROWSER_ACTION_RESPONSE_BUFFER.get(uuid, None)
-
-    if existing_match is None:
-        return None
-
-    del BROWSER_ACTION_RESPONSE_BUFFER[uuid]
-    return existing_match
-
-
-async def buffer_available_browser_action_responses(browser_action_rsp_q: multiprocessing.Queue):
-    global BROWSER_ACTION_RESPONSE_BUFFER
+def pass_on_available_browser_action_responses(browser_action_rsp_q: multiprocessing.Queue):
 
     while True:
         try:
             browser_rsp: BrowserActionResponse = browser_action_rsp_q.get_nowait()
-            BROWSER_ACTION_RESPONSE_BUFFER[browser_rsp.uuid] = browser_rsp
-            break
         except queue.Empty:
-            break
+            return
+        # nobody waits any more for one that comes too late
+        waiting = WAITING.get(browser_rsp.uuid)
+        if waiting is not None and not waiting.done():
+            waiting.set_result(browser_rsp)
 
 
 async def get_browser_action_response(
@@ -53,12 +46,15 @@ async def get_browser_action_response(
     uuid: str,
 ) -> BrowserActionResponse:
 
-    while True:
-        await buffer_available_browser_action_responses(browser_action_rsp_q)
-        rsp = await return_matching_browser_response_from_buffer(uuid)
-        if rsp is not None:
-            return rsp
-        sleep(0.1)
+    waiting = WAITING[uuid] = asyncio.get_running_loop().create_future()
+    try:
+        async with asyncio.timeout(RESPONSE_TIMEOUT_S):
+            while not waiting.done():
+                pass_on_available_browser_action_responses(browser_action_rsp_q)
+                await asyncio.sleep(0.1)
+            return waiting.result()
+    finally:
+        del WAITING[uuid]
 
 
 def register_routes(app, browser_action_rq_q: multiprocessing.Queue, browser_action_rsp_q: multiprocessing.Queue):
@@ -76,7 +72,14 @@ def register_routes(app, browser_action_rq_q: multiprocessing.Queue, browser_act
 
         browser_rq: BrowserActionRequest = BrowserActionRequest(uuid=internal_uuid, action=action, request=rq)
         browser_action_rq_q.put(browser_rq)
-        browser_rsp: BrowserActionResponse = await get_browser_action_response(browser_action_rsp_q, browser_rq.uuid)
+        try:
+            browser_rsp: BrowserActionResponse = await get_browser_action_response(
+                browser_action_rsp_q, browser_rq.uuid
+            )
+        except TimeoutError:
+            raise HTTPException(status_code=504, detail="the browser did not respond")
+        if browser_rsp.response is None:
+            raise HTTPException(status_code=502, detail=browser_rsp.error)
         return browser_rsp.response
 
     @app.post("/query-external-llm")
@@ -85,7 +88,8 @@ def register_routes(app, browser_action_rq_q: multiprocessing.Queue, browser_act
 
     @app.post("/search-internet")
     async def search_internet(rq: SearchInternetRequest):
-        return cast(SearchInternetResponse, await execute_browser_action(BrowserAction.SEARCH_INTERNET, rq))
+        # browser.search_internet finds nothing yet, which must not look like a search without results
+        raise HTTPException(status_code=501, detail="searching the internet is not implemented yet")
 
 
 def server_task(

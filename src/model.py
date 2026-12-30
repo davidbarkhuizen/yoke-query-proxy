@@ -1,6 +1,7 @@
 from enum import Enum
+from typing import Annotated
 
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
 
 VERSION = "0.0.1"
 
@@ -10,7 +11,8 @@ BROWSER_ACTION_TIMEOUT_S: float = 120
 
 class QueryExternalLLMRequest(BaseModel):
     uuid: str
-    query: str
+    # the page does not send an empty question
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class QueryExternalLLMResponse(BaseModel):

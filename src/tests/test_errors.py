@@ -8,6 +8,7 @@ import pytest
 import requests
 import uvicorn
 from fastapi import FastAPI
+from playwright.async_api import Error as PlaywrightError
 
 import browser
 import server
@@ -117,3 +118,59 @@ def test_a_browser_that_has_gone_does_not_block_the_server(running_server, monke
     assert ask(address).status_code == 504
     assert server.WAITING == {}
     assert requests.get(address, timeout=5).status_code == 200
+
+
+class AnsweringPage:
+    """goes on to the next state whenever it is asked whether it is busy"""
+
+    def __init__(self, *states: dict[str, int] | None, closed: bool = False):
+        self.states = [{}, *states]
+        self.closed = closed
+
+    def is_closed(self) -> bool:
+        return self.closed
+
+    def locator(self, selector: str):
+        page = self
+        part = "busy" if "aria-busy" in selector else "label" if "label" in selector else "answers"
+
+        class Locator:
+            async def count(self) -> int:
+                if part == "busy":
+                    page.states.pop(0)
+                if page.states[0] is None:
+                    raise PlaywrightError("the page has changed")
+                return page.states[0].get(part, 0)
+
+        return Locator()
+
+
+async def wait_for(page: AnsweringPage):
+    await asyncio.wait_for(browser.wait_for_answer(page), 5)
+
+
+@pytest.mark.asyncio
+async def test_an_answer_is_complete_when_the_page_is_not_busy():
+    done = {"answers": 1, "label": 1}
+    page = AnsweringPage({"busy": 1}, None, {}, {"answers": 1, "busy": 1}, done)
+    await wait_for(page)
+    assert page.states == [done]
+
+
+@pytest.mark.asyncio
+async def test_a_page_that_is_done_without_an_answer_is_an_error():
+    with pytest.raises(RuntimeError, match="could not answer"):
+        await wait_for(AnsweringPage({"busy": 1}, {"label": 1}))
+
+
+@pytest.mark.asyncio
+async def test_a_closed_page_is_noticed_at_once():
+    with pytest.raises(PlaywrightError):
+        await wait_for(AnsweringPage(None, closed=True))
+
+
+def test_an_empty_query_is_refused(running_server):
+    address, rq_q, _ = running_server
+    rsp = requests.post(f"{address}/query-external-llm", json={"uuid": "1", "query": " \n"}, timeout=5)
+    assert rsp.status_code == 422
+    assert rq_q.empty()

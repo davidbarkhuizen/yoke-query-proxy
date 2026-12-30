@@ -4,6 +4,9 @@ from pydantic import BaseModel
 
 VERSION = "0.0.1"
 
+# how long the browser may take for one request
+BROWSER_ACTION_TIMEOUT_S: float = 120
+
 
 class QueryExternalLLMRequest(BaseModel):
     uuid: str
@@ -39,4 +42,6 @@ class BrowserActionRequest(BaseModel):
 
 class BrowserActionResponse(BaseModel):
     uuid: str
-    response: SearchInternetResponse | QueryExternalLLMResponse
+    response: SearchInternetResponse | QueryExternalLLMResponse | None = None
+    # why there is no response
+    error: str | None = None

@@ -14,7 +14,7 @@ if __name__ == "__main__":
     rq: QueryExternalLLMRequest = QueryExternalLLMRequest(uuid=str(uuid.uuid4()), query=query)
 
     response = requests.post(
-        f"http://localhost:{config.server.port}/query-external-llm", json=rq.model_dump(), timeout=(1, 60)
+        f"http://localhost:{config.server.port}/query-external-llm", json=rq.model_dump(), timeout=(1, 140)
     )
 
     response.raise_for_status()

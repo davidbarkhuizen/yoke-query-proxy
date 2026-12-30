@@ -17,7 +17,7 @@ class LogConfig:
 @dataclass
 class ServerConfig:
     port: int = field(default_factory=lambda: 8081)
-    host: str = field(default_factory=lambda: "0.0.0.0")
+    host: str = field(default_factory=lambda: "127.0.0.1")
 
 
 @dataclass

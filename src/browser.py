@@ -22,6 +22,32 @@ from model import (
 ROOT_URL: str = "https://brave.ai"
 
 
+# the page is busy until the whole answer is there. the label above the answer
+# does not help, as it becomes a summary such as "Identified the number as 56"
+#
+async def wait_for_answer(page: Page) -> None:
+
+    answers = page.locator(".ask-center-content .llm-output")
+    busy = page.locator("[aria-busy=true]")
+    # only there once the page is done
+    label = page.locator(".reasoning-label")
+
+    while True:
+        await asyncio.sleep(0.25)
+        try:
+            if await busy.count() > 0:
+                continue
+            done: bool = await label.count() > 0
+            if await answers.count() > 0:
+                return
+            if done:
+                raise RuntimeError("brave.ai could not answer: something went wrong there")
+        except PlaywrightError:
+            # the page changes its address after the question
+            if page.is_closed():
+                raise
+
+
 async def query_external_llm(page: Page, query: str) -> str:
 
     await page.goto(ROOT_URL)
@@ -35,28 +61,9 @@ async def query_external_llm(page: Page, query: str) -> str:
 
     print("asking...")
 
-    answered: bool = False
     start_time = time.time()
-    while not answered:
-        await asyncio.sleep(1)
-
-        reasoning_label = page.locator("." + "reasoning-label")
-        try:
-            _ = await reasoning_label.is_visible(timeout=1000)
-        except PlaywrightError:
-            continue
-
-        reasoning_label_count: int = await reasoning_label.count()
-        if reasoning_label_count > 1:  # searching & answering
-            continue
-        reasoning_label_inner_text = await reasoning_label.inner_text()
-        if reasoning_label_inner_text.strip().lower() in ["finished", "answered"]:
-            answered = True
-
-    end_time = time.time()
-    duration_s: float = end_time - start_time
-
-    print(f"answered in {duration_s} seconds")
+    await wait_for_answer(page)
+    print(f"answered in {time.time() - start_time} seconds")
 
     answered_content = page.locator("." + "ask-center-content")
 

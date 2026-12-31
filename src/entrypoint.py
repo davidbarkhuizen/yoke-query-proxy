@@ -18,6 +18,8 @@ from model import (
 )
 from server import server_task
 
+SERVER_END_TIMEOUT_S: float = 5
+
 
 def run_loop(config: QueryProxyConfig):
 
@@ -53,6 +55,9 @@ def run_loop(config: QueryProxyConfig):
 
     browser_action_rq_q.put(BrowserActionRequest(uuid=new_uuid(), action=BrowserAction.TERMINATE, request=None))
     browser_process.join()
+    # not by force at once, as it deletes the file that yoke finds it by
+    server_process.terminate()
+    server_process.join(SERVER_END_TIMEOUT_S)
     server_process.kill()
 
 

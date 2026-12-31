@@ -126,7 +126,9 @@ async def handle_browser_action_request(context: BrowserContext, rq: BrowserActi
     except TimeoutError:
         error = f"no answer within {BROWSER_ACTION_TIMEOUT_S} seconds"
     except Exception as e:
-        traceback.print_exc()
+        # what it says can have the question in it, which does not belong into a log
+        print(f"{type(e).__name__} in the browser")
+        traceback.print_tb(e.__traceback__)
         error = str(e) or type(e).__name__
     finally:
         if page is not None:

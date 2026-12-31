@@ -11,7 +11,9 @@ from fastapi import FastAPI
 from playwright.async_api import Error as PlaywrightError
 
 import browser
+import browser_queue
 import server
+from browser_queue import BrowserQueue
 from config import QueryProxyConfig
 from model import (
     BrowserAction,
@@ -116,7 +118,7 @@ def running_server():
     """the address of a server, and the queues to and from its browser"""
     rq_q, rsp_q = queue.Queue(), queue.Queue()
     app = FastAPI()
-    server.register_routes(app, rq_q, rsp_q)
+    server.register_routes(app, BrowserQueue(rq_q, rsp_q))
     listener = socket.create_server(("127.0.0.1", 0))
     uvicorn_server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
     thread = threading.Thread(target=uvicorn_server.run, kwargs={"sockets": [listener]})
@@ -164,10 +166,10 @@ def test_an_error_in_the_browser_reaches_the_user(running_server):
 
 
 def test_a_browser_that_has_gone_does_not_block_the_server(running_server, monkeypatch):
-    monkeypatch.setattr(server, "RESPONSE_TIMEOUT_S", 0.3)
+    monkeypatch.setattr(browser_queue, "RESPONSE_TIMEOUT_S", 0.3)
     address, _, _ = running_server
     assert ask(address).status_code == 504
-    assert server.WAITING == {}
+    assert browser_queue.WAITING == {}
     assert requests.get(address, timeout=5).status_code == 200
 
 

@@ -1,6 +1,8 @@
 import asyncio
+import contextlib
 import multiprocessing
-import queue
+import signal
+import sys
 from datetime import datetime
 from typing import cast
 
@@ -8,56 +10,21 @@ import uvicorn
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from common.id import new_uuid
+import tool_server
+from browser_queue import BrowserQueue
 from config import QueryProxyConfig
 from model import (
-    BROWSER_ACTION_TIMEOUT_S,
     VERSION,
     BrowserAction,
-    BrowserActionRequest,
-    BrowserActionResponse,
     QueryExternalLLMRequest,
     QueryExternalLLMResponse,
     SearchInternetRequest,
 )
 
-# longer than the browser takes to give up, so that its own error arrives
-RESPONSE_TIMEOUT_S: float = BROWSER_ACTION_TIMEOUT_S + 10
 
-# requests that are waiting for the browser, by uuid
-WAITING: dict[str, asyncio.Future[BrowserActionResponse]] = {}
-
-
-def pass_on_available_browser_action_responses(browser_action_rsp_q: multiprocessing.Queue):
-
-    while True:
-        try:
-            browser_rsp: BrowserActionResponse = browser_action_rsp_q.get_nowait()
-        except queue.Empty:
-            return
-        # nobody waits any more for one that comes too late
-        waiting = WAITING.get(browser_rsp.uuid)
-        if waiting is not None and not waiting.done():
-            waiting.set_result(browser_rsp)
-
-
-async def get_browser_action_response(
-    browser_action_rsp_q: multiprocessing.Queue,
-    uuid: str,
-) -> BrowserActionResponse:
-
-    waiting = WAITING[uuid] = asyncio.get_running_loop().create_future()
-    try:
-        async with asyncio.timeout(RESPONSE_TIMEOUT_S):
-            while not waiting.done():
-                pass_on_available_browser_action_responses(browser_action_rsp_q)
-                await asyncio.sleep(0.1)
-            return waiting.result()
-    finally:
-        del WAITING[uuid]
-
-
-def register_routes(app, browser_action_rq_q: multiprocessing.Queue, browser_action_rsp_q: multiprocessing.Queue):
+# the interface for other programs, and for yoke up to 0.6
+#
+def register_routes(app: FastAPI, browser: BrowserQueue):
 
     @app.get("/")
     async def root():
@@ -68,14 +35,8 @@ def register_routes(app, browser_action_rq_q: multiprocessing.Queue, browser_act
 
     async def execute_browser_action(action: BrowserAction, rq: BaseModel) -> BaseModel:
 
-        internal_uuid = new_uuid()
-
-        browser_rq: BrowserActionRequest = BrowserActionRequest(uuid=internal_uuid, action=action, request=rq)
-        browser_action_rq_q.put(browser_rq)
         try:
-            browser_rsp: BrowserActionResponse = await get_browser_action_response(
-                browser_action_rsp_q, browser_rq.uuid
-            )
+            browser_rsp = await browser.execute(action, rq)
         except TimeoutError:
             raise HTTPException(status_code=504, detail="the browser did not respond")
         if browser_rsp.response is None:
@@ -96,6 +57,35 @@ def server_task(
     config: QueryProxyConfig, browser_action_rq_q: multiprocessing.Queue, browser_action_rsp_q: multiprocessing.Queue
 ):
 
+    # uvicorn ends by sending itself the signal again. without this, that would leave the file for yoke
+    for end in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(end, lambda *_: sys.exit(0))
+
+    browser = BrowserQueue(browser_action_rq_q, browser_action_rsp_q)
     app = FastAPI()
-    register_routes(app, browser_action_rq_q, browser_action_rsp_q)
-    uvicorn.run(app, host=config.server.host, port=config.server.port)
+    register_routes(app, browser)
+    old_config = uvicorn.Config(app, host=config.server.host, port=config.server.port)
+    # ends here if another copy has the port, so that yoke goes on finding that one
+    old_socket = old_config.bind_socket()
+
+    async def serve(*servers: tuple[uvicorn.Config, object]):
+        await asyncio.gather(*(uvicorn.Server(config).serve(sockets=[where]) for config, where in servers))
+
+    with contextlib.ExitStack() as announcement:
+        servers = [(old_config, old_socket)]
+        try:
+            tool_app, tool_socket = announcement.enter_context(tool_server.announced(browser))
+        except tool_server.CannotAnnounce as error:
+            print(f"yoke cannot find this server: {error}")
+        else:
+            tool_config = uvicorn.Config(
+                tool_app,
+                log_level="warning",
+                access_log=False,
+                server_header=False,
+                ws="none",
+                timeout_graceful_shutdown=2,
+            )
+            servers.append((tool_config, tool_socket))
+            print("yoke can find this server")
+        asyncio.run(serve(*servers))

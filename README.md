@@ -46,7 +46,23 @@ env -u WAYLAND_DISPLAY XDG_SESSION_TYPE=x11 PLAYWRIGHT_BROWSERS_PATH=0 xvfb-run 
 
 Both variables matter: without them, Chromium still opens on a Wayland desktop.
 
+## Update
+
+Stop the server first. Then, in the project folder:
+
+```
+git pull
+.venv/bin/python -m pip install -r requirements.txt -r requirements.dev.txt
+PLAYWRIGHT_BROWSERS_PATH=0 .venv/bin/python -m playwright install chromium
+```
+
+To remove it, stop it and delete the project folder. Chromium is in there too.
+
 ## Use
+
+**In [yoke](https://github.com/davidbarkhuizen/yoke#toolboxes),** turn on its toolbox in `llm.toml`, with `external-llm = "offer"` under `[toolboxes]`. With another port, set `address` under `[external-llm]` too.
+
+**In another program:**
 
 ```
 curl -H 'content-type: application/json' \

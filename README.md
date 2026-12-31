@@ -34,7 +34,7 @@ In the project folder:
 PLAYWRIGHT_BROWSERS_PATH=0 .venv/bin/python src/entrypoint.py
 ```
 
-Leave the terminal open. A Chromium window opens for each question, and closes after the answer: do not close it yourself. It is ready when `Uvicorn running on http://127.0.0.1:8081` appears.
+Leave the terminal open. A Chromium window opens for each question, and closes after the answer: do not close it yourself. It is ready when `Uvicorn running on http://127.0.0.1:8081` appears. `yoke can find this server` appears too, or the reason why not.
 
 To stop it, type `exit` and press Enter. If a question is being answered, it stops after that, which can take up to 2 minutes.
 
@@ -60,9 +60,17 @@ To remove it, stop it and delete the project folder. Chromium is in there too.
 
 ## Use
 
-**In [yoke](https://github.com/davidbarkhuizen/yoke#toolboxes),** turn on its toolbox in `llm.toml`, with `external-llm = "offer"` under `[toolboxes]`. With another port, set `address` under `[external-llm]` too.
+**In [yoke](https://github.com/davidbarkhuizen/yoke#toolboxes),** turn on its toolbox in `llm.toml`, with `external-llm = "offer"` under `[toolboxes]`. That is all: yoke finds the server by itself while it runs, and needs no address or port. yoke 0.6.0 and older use the interface for other programs below. With another port, they need `address` under `[external-llm]`.
 
-**In another program:**
+This is how they find each other:
+
+- At each start, the server chooses a free port on 127.0.0.1 and a new secret. It writes both to `$XDG_RUNTIME_DIR/tool-servers/yoke-query-proxy.json`, which only you can read, and deletes that file when it ends.
+- Only programs that know the secret can ask there. Web pages cannot. It listens on 127.0.0.1 whatever `host` is in the settings.
+- Without `XDG_RUNTIME_DIR`, or if others can use that folder, yoke cannot find the server. It says so when it starts, and other programs can still use it. A desktop session normally sets this variable. In a container or with `su` it can be missing.
+
+Other programs can use this interface too. It is described [in yoke](https://github.com/davidbarkhuizen/yoke/blob/main/docs/spec-tool-servers.md).
+
+**In another program, the simple way, without a secret:**
 
 ```
 curl -H 'content-type: application/json' \
@@ -87,8 +95,10 @@ What to expect:
 - An answer usually takes 9 to 16 seconds.
 - Questions are answered one at a time. Others wait, and that counts towards their time limit.
 - Each question stands alone: earlier ones are not known. It has a page of its own, as one that stays open takes more and more memory.
-- If you stop waiting, the question is still asked, and later ones wait for it.
+- If you stop waiting, the question is still asked, and later ones wait for it. One from yoke that is still waiting for its turn is not asked any more.
 - Tables can get an empty header row, code blocks lose the name of their language, and HTML tags in an answer can be lost.
+
+These are the errors of the simple way:
 
 | Status | Meaning |
 |---|---|
@@ -104,13 +114,15 @@ What to expect:
 {"server": {"host": "127.0.0.1", "port": 8081}}
 ```
 
-**Keep `host` at `127.0.0.1`.** The server has no password, so with `0.0.0.0` anyone on your network can use it. The other settings have no effect yet.
+**Keep `host` at `127.0.0.1`.** The simple way has no password, so with `0.0.0.0` anyone on your network can use it. The other settings have no effect yet.
 
 ## If something goes wrong
 
 | What you see | What to do |
 |---|---|
 | `Executable doesn't exist` at the start | Set `PLAYWRIGHT_BROWSERS_PATH=0`, or install Chromium as above |
+| `yoke cannot find this server` | The rest of the line says why. See "Use" |
+| yoke says `external-llm: no server` | Start the server, and look for `yoke can find this server`. If that does not appear, update it |
 | `address already in use` | Another copy is running. This one has no server but does not end by itself: type `exit`, then stop the other, or choose another port |
 | 502 with `browser has been closed` | Chromium was closed or crashed. If the next question fails too, stop the server and start it again |
 | 502 with `something went wrong there` | brave.ai itself failed. Ask again later |

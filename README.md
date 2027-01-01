@@ -65,7 +65,7 @@ systemctl --user enable --now yoke-query-proxy
 
 It may use 4 GB of memory. After one question it had 380 MB.
 
-**On another machine** than yoke: run it there as a unit, and [connect the two by SSH](https://github.com/davidbarkhuizen/yoke#tool-servers-on-another-machine). The simple way without a secret, below, is then only for programs on that other machine.
+**On another machine** than yoke: run it there as a unit, and [connect the two by SSH](https://github.com/davidbarkhuizen/yoke/blob/main/docs/install/tool-servers-on-another-machine.md). The simple way without a secret, below, is then only for programs on that other machine.
 
 ## Update
 
@@ -81,7 +81,7 @@ To remove it, stop it and delete the project folder. Chromium is in there too. I
 
 ## Use
 
-**In [yoke](https://github.com/davidbarkhuizen/yoke#toolboxes),** turn on its toolbox in `llm.toml`, with `external-llm = "offer"` under `[toolboxes]`. That is all: yoke finds the server by itself while it runs, and needs no address or port. yoke 0.6.0 and older use the interface for other programs below. With another port, they need `address` under `[external-llm]`.
+**In [yoke](https://github.com/davidbarkhuizen/yoke/blob/main/docs/models/toolboxes.md),** turn on its toolbox in `llm.toml`, with `external-llm = "offer"` under `[toolboxes]`. That is all: yoke finds the server by itself while it runs, and needs no address or port. yoke 0.6.0 and older use the interface for other programs below. With another port, they need `address` under `[external-llm]`.
 
 This is how they find each other:
 

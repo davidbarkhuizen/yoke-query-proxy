@@ -46,6 +46,27 @@ env -u WAYLAND_DISPLAY XDG_SESSION_TYPE=x11 PLAYWRIGHT_BROWSERS_PATH=0 xvfb-run 
 
 Both variables matter: without them, Chromium still opens on a Wayland desktop.
 
+**With your login, by `systemd`,** without a window and a terminal. It needs `xvfb`. The unit expects the project in `~/.local/share/yoke-query-proxy`, so clone and install it there, or change `WorkingDirectory`. Stop any other copy first. Then, in the project folder:
+
+```
+mkdir -p ~/.config/systemd/user
+cp systemd/yoke-query-proxy.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now yoke-query-proxy
+```
+
+| | |
+|---|---|
+| Does it run? | `systemctl --user status yoke-query-proxy` |
+| What happened? | `journalctl --user -u yoke-query-proxy` |
+| Start again, also after an update | `systemctl --user restart yoke-query-proxy` |
+| Stop, and do not start with the login | `systemctl --user disable --now yoke-query-proxy` |
+| Go on while nobody is logged in | `sudo loginctl enable-linger $USER`, once |
+
+It may use 4 GB of memory. After one question it had 380 MB.
+
+**On another machine** than yoke: run it there as a unit, and [connect the two by SSH](https://github.com/davidbarkhuizen/yoke/blob/main/docs/install/tool-servers-on-another-machine.md). The simple way without a secret, below, is then only for programs on that other machine.
+
 ## Update
 
 Stop the server first. Then, in the project folder:
@@ -56,11 +77,11 @@ git pull
 PLAYWRIGHT_BROWSERS_PATH=0 .venv/bin/python -m playwright install chromium
 ```
 
-To remove it, stop it and delete the project folder. Chromium is in there too.
+To remove it, stop it and delete the project folder. Chromium is in there too. If you have the unit, run `systemctl --user disable --now yoke-query-proxy` first, and delete `~/.config/systemd/user/yoke-query-proxy.service`.
 
 ## Use
 
-**In [yoke](https://github.com/davidbarkhuizen/yoke#toolboxes),** turn on its toolbox in `llm.toml`, with `external-llm = "offer"` under `[toolboxes]`. That is all: yoke finds the server by itself while it runs, and needs no address or port. yoke 0.6.0 and older use the interface for other programs below. With another port, they need `address` under `[external-llm]`.
+**In [yoke](https://github.com/davidbarkhuizen/yoke/blob/main/docs/models/toolboxes.md),** turn on its toolbox in `llm.toml`, with `external-llm = "offer"` under `[toolboxes]`. That is all: yoke finds the server by itself while it runs, and needs no address or port. yoke 0.6.0 and older use the interface for other programs below. With another port, they need `address` under `[external-llm]`.
 
 This is how they find each other:
 
@@ -122,7 +143,7 @@ These are the errors of the simple way:
 |---|---|
 | `Executable doesn't exist` at the start | Set `PLAYWRIGHT_BROWSERS_PATH=0`, or install Chromium as above |
 | `yoke cannot find this server` | The rest of the line says why. See "Use" |
-| yoke says `external-llm: no server` | Start the server, and look for `yoke can find this server`. If that does not appear, update it |
+| yoke says `external-llm: no server` | Start the server, and look for `yoke can find this server`. If that does not appear, update it. If it runs on another machine, the connection may be gone: `journalctl --user -u 'tool-servers-from@*'` |
 | `address already in use` | Another copy is running. This one has no server but does not end by itself: type `exit`, then stop the other, or choose another port |
 | 502 with `browser has been closed` | Chromium was closed or crashed. If the next question fails too, stop the server and start it again |
 | 502 with `something went wrong there` | brave.ai itself failed. Ask again later |

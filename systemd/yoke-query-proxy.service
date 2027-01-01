@@ -1,0 +1,18 @@
+# yoke-query-proxy for the user's own systemd, without a window.
+[Unit]
+Description=Ask another language model online, for yoke
+
+[Service]
+WorkingDirectory=%h/.local/share/yoke-query-proxy
+Environment=PLAYWRIGHT_BROWSERS_PATH=0 XDG_SESSION_TYPE=x11 PYTHONUNBUFFERED=1
+UnsetEnvironment=WAYLAND_DISPLAY DISPLAY
+# It ends when its input does, so it gets one that stays open.
+ExecStart=/bin/bash -c 'exec xvfb-run -a .venv/bin/python src/entrypoint.py < <(exec sleep infinity)'
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+# A page of Chromium once grew to 3.3 GB. Each question has its own since.
+MemoryMax=4G
+
+[Install]
+WantedBy=default.target
